@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas-y-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt -c constraints.txt nbconvert pytest
+      - name: Ejecutar el notebook (genera las métricas)
+        run: jupyter nbconvert --to notebook --execute EP5_Implementacion_Costos_Medicos_v3.ipynb --output /tmp/ejecutado.ipynb
+      - name: Pruebas de métricas y dashboard
+        run: pytest -q tests
+      - name: Construir la imagen Docker
+        run: docker build -t costos-medicos .
+      - name: Comprobar que el contenedor responde
+        run: |
+          docker run -d --name app -p 8501:8501 costos-medicos
+          for i in $(seq 1 30); do
+            curl -fs http://localhost:8501/_stcore/health && exit 0
+            sleep 2
+          done
+          docker logs app
+          exit 1
